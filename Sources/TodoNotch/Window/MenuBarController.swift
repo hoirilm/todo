@@ -2,12 +2,17 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSPopoverDelegate {
     private let store: TodoStore
     private let notchController: NotchController
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var popoverOpenSettingsToken: Int = 0
+
+    private var globalClickMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var resignActiveObserver: NSObjectProtocol?
+    private var activeSpaceObserver: NSObjectProtocol?
 
     init(store: TodoStore, notchController: NotchController) {
         self.store = store
@@ -18,6 +23,7 @@ final class MenuBarController: NSObject {
         applyDockPolicy()
         applyPopoverAppearance()
         observeStateUpdates()
+        observeAppDeactivation()
     }
 
     private func setupStatusItem() {
@@ -32,6 +38,7 @@ final class MenuBarController: NSObject {
 
     private func setupPopover() {
         popover = NSPopover()
+        popover.delegate = self
         popover.contentSize = NSSize(width: 392, height: 510)
         popover.behavior = .transient
         popover.animates = true
@@ -46,7 +53,7 @@ final class MenuBarController: NSObject {
             openSettingsToken: openSettings ? popoverOpenSettingsToken : 0,
             showsNotchChrome: false,
             onClose: { [weak self] in
-                self?.popover.performClose(nil)
+                self?.closePopover()
             }
         )
         popover.contentViewController = NSHostingController(rootView: view)
@@ -74,6 +81,92 @@ final class MenuBarController: NSObject {
                 self.applyPopoverAppearance()
                 self.observeStateUpdates()
             }
+        }
+    }
+
+    private func observeAppDeactivation() {
+        resignActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.popover.isShown, NSApp.modalWindow == nil else { return }
+                self.closePopover()
+            }
+        }
+
+        activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.popover.isShown else { return }
+                self.closePopover()
+            }
+        }
+    }
+
+    private func startPopoverDismissMonitors() {
+        stopPopoverDismissMonitors()
+
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.popover.isShown, NSApp.modalWindow == nil else { return }
+                let mouseLoc = NSEvent.mouseLocation
+                // Do not dismiss if clicking inside any of our own visible child popovers/menus
+                let clickedOwnWindow = NSApp.windows.contains { window in
+                    window.isVisible && window.frame.contains(mouseLoc)
+                }
+                if !clickedOwnWindow {
+                    self.closePopover()
+                }
+            }
+        }
+
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            let isEscape = event.keyCode == 53
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, self.popover.isShown, NSApp.modalWindow == nil, isEscape else { return false }
+                self.closePopover()
+                return true
+            }
+            return handled ? nil : event
+        }
+    }
+
+    private func stopPopoverDismissMonitors() {
+        if let globalClickMonitor {
+            NSEvent.removeMonitor(globalClickMonitor)
+            self.globalClickMonitor = nil
+        }
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+    func closePopover() {
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        stopPopoverDismissMonitors()
+    }
+
+    // MARK: - NSPopoverDelegate
+
+    nonisolated func popoverDidShow(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            self?.startPopoverDismissMonitors()
+        }
+    }
+
+    nonisolated func popoverDidClose(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            self?.stopPopoverDismissMonitors()
         }
     }
 
@@ -108,7 +201,7 @@ final class MenuBarController: NSObject {
 
     func openPrimaryInterface() {
         if store.preferences.isNotchEnabled {
-            if popover.isShown { popover.performClose(nil) }
+            closePopover()
             notchController.expand(interactive: true)
         } else {
             if !popover.isShown {
@@ -124,6 +217,7 @@ final class MenuBarController: NSObject {
         }
 
         if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            closePopover()
             showContextMenu()
         } else {
             togglePrimaryInterface()
@@ -132,7 +226,7 @@ final class MenuBarController: NSObject {
 
     private func togglePrimaryInterface() {
         if store.preferences.isNotchEnabled {
-            if popover.isShown { popover.performClose(nil) }
+            closePopover()
             notchController.toggle()
         } else {
             togglePopover()
@@ -142,14 +236,16 @@ final class MenuBarController: NSObject {
     private func togglePopover(openSettings: Bool = false) {
         guard let button = statusItem.button else { return }
         if popover.isShown && !openSettings {
-            popover.performClose(nil)
+            closePopover()
         } else {
             if openSettings {
                 popoverOpenSettingsToken += 1
                 refreshPopoverContent(openSettings: true)
             }
-            NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApp.activate(ignoringOtherApps: true)
+            popover.contentViewController?.view.window?.makeKey()
+            startPopoverDismissMonitors()
         }
     }
 
@@ -188,7 +284,6 @@ final class MenuBarController: NSObject {
         modeMenuBarItem.state = store.preferences.displayMode == .menuBarOnly ? .on : .off
         menu.addItem(modeMenuBarItem)
 
-        // Submenu Tema
         let themeSubmenu = NSMenu()
         for theme in AppTheme.allCases {
             let item = NSMenuItem(title: theme.title, action: #selector(menuSelectTheme(_:)), keyEquivalent: "")

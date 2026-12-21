@@ -29,6 +29,8 @@ final class NotchController {
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var localMouseMonitor: Any?
+    private var resignActiveObserver: NSObjectProtocol?
+    private var activeSpaceObserver: NSObjectProtocol?
 
     init(store: TodoStore) {
         self.store = store
@@ -178,7 +180,37 @@ final class NotchController {
     // MARK: - Event Monitors
 
     private func installMonitors() {
-        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isExpanded, !self.isPinned, NSApp.modalWindow == nil else { return }
+                let mouseLoc = NSEvent.mouseLocation
+                let clickedOwnWindow = NSApp.windows.contains { window in
+                    window.isVisible && window.frame.contains(mouseLoc)
+                }
+                if !clickedOwnWindow {
+                    self.collapse()
+                }
+            }
+        }
+
+        resignActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isExpanded, !self.isPinned, NSApp.modalWindow == nil else { return }
+                self.collapse()
+            }
+        }
+
+        activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isExpanded, !self.isPinned else { return }
                 self.collapse()
@@ -227,6 +259,12 @@ final class NotchController {
         }
         if let localMouseMonitor {
             NSEvent.removeMonitor(localMouseMonitor)
+        }
+        if let resignActiveObserver {
+            NotificationCenter.default.removeObserver(resignActiveObserver)
+        }
+        if let activeSpaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activeSpaceObserver)
         }
     }
 }
