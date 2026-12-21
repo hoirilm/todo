@@ -1,0 +1,232 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class MenuBarController: NSObject {
+    private let store: TodoStore
+    private let notchController: NotchController
+    private var statusItem: NSStatusItem!
+    private var popover: NSPopover!
+    private var popoverOpenSettingsToken: Int = 0
+
+    init(store: TodoStore, notchController: NotchController) {
+        self.store = store
+        self.notchController = notchController
+        super.init()
+        setupStatusItem()
+        setupPopover()
+        applyDockPolicy()
+        observeStateUpdates()
+    }
+
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        guard let button = statusItem.button else { return }
+
+        button.target = self
+        button.action = #selector(handleStatusBarClick(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        updateButtonAppearance()
+    }
+
+    private func setupPopover() {
+        popover = NSPopover()
+        popover.contentSize = NSSize(width: 392, height: 500)
+        popover.behavior = .transient
+        popover.animates = true
+        refreshPopoverContent(openSettings: false)
+    }
+
+    private func refreshPopoverContent(openSettings: Bool) {
+        let view = TodoPanelContentView(
+            store: store,
+            isPinned: .constant(false),
+            focusQuickAddToken: 0,
+            openSettingsToken: openSettings ? popoverOpenSettingsToken : 0,
+            showsNotchChrome: false,
+            onClose: { [weak self] in
+                self?.popover.performClose(nil)
+            }
+        )
+        popover.contentViewController = NSHostingController(rootView: view)
+    }
+
+    private func observeStateUpdates() {
+        withObservationTracking {
+            _ = store.totalIncompleteCount
+            _ = store.preferences.showBadgeCountInMenuBar
+            _ = store.preferences.displayMode
+            _ = store.preferences.showNotchPill
+            _ = store.preferences.showInDock
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.updateButtonAppearance()
+                self.notchController.applyVisibilityPreference()
+                self.applyDockPolicy()
+                self.observeStateUpdates()
+            }
+        }
+    }
+
+    func applyDockPolicy() {
+        let desired: NSApplication.ActivationPolicy = store.preferences.showInDock ? .regular : .accessory
+        if NSApp.activationPolicy() != desired {
+            NSApp.setActivationPolicy(desired)
+        }
+    }
+
+    func updateButtonAppearance() {
+        guard let button = statusItem.button else { return }
+        let count = store.totalIncompleteCount
+
+        let symbolName = count == 0 ? "checkmark.circle" : "checkmark.circle.fill"
+        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .semibold)
+        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "TodoNotch")?
+            .withSymbolConfiguration(config) {
+            image.isTemplate = true
+            button.image = image
+            button.imagePosition = .imageLeading
+        }
+
+        if store.preferences.showBadgeCountInMenuBar && count > 0 {
+            button.title = " \(count)"
+            button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        } else {
+            button.title = ""
+        }
+        button.toolTip = count == 0 ? "TodoNotch — Semua tugas selesai" : "TodoNotch — \(count) tugas tersisa"
+    }
+
+    func openPrimaryInterface() {
+        if store.preferences.isNotchEnabled {
+            if popover.isShown { popover.performClose(nil) }
+            notchController.expand(interactive: true)
+        } else {
+            if !popover.isShown {
+                togglePopover()
+            }
+        }
+    }
+
+    @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent else {
+            togglePrimaryInterface()
+            return
+        }
+
+        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            showContextMenu()
+        } else {
+            togglePrimaryInterface()
+        }
+    }
+
+    private func togglePrimaryInterface() {
+        if store.preferences.isNotchEnabled {
+            if popover.isShown { popover.performClose(nil) }
+            notchController.toggle()
+        } else {
+            togglePopover()
+        }
+    }
+
+    private func togglePopover(openSettings: Bool = false) {
+        guard let button = statusItem.button else { return }
+        if popover.isShown && !openSettings {
+            popover.performClose(nil)
+        } else {
+            if openSettings {
+                popoverOpenSettingsToken += 1
+                refreshPopoverContent(openSettings: true)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+    }
+
+    private func showContextMenu() {
+        let menu = NSMenu()
+
+        if store.preferences.isNotchEnabled {
+            let toggleTitle = notchController.isExpanded ? "Tutup Notch Tasks" : "Buka Notch Tasks"
+            let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(menuToggleNotch), keyEquivalent: "")
+            toggleItem.target = self
+            menu.addItem(toggleItem)
+        } else {
+            let popTitle = popover.isShown ? "Tutup TodoNotch" : "Buka TodoNotch"
+            let popItem = NSMenuItem(title: popTitle, action: #selector(menuOpenPopover), keyEquivalent: "")
+            popItem.target = self
+            menu.addItem(popItem)
+        }
+
+        let quickAddItem = NSMenuItem(title: "Tambah Tugas Cepat", action: #selector(menuQuickAdd), keyEquivalent: "n")
+        quickAddItem.target = self
+        menu.addItem(quickAddItem)
+
+        let settingsItem = NSMenuItem(title: "Pengaturan...", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.addItem(.separator())
+
+        let modeNotchItem = NSMenuItem(title: "Mode: Notch + Menu Bar", action: #selector(menuSelectNotchMode), keyEquivalent: "")
+        modeNotchItem.target = self
+        modeNotchItem.state = store.preferences.displayMode == .notchAndMenuBar ? .on : .off
+        menu.addItem(modeNotchItem)
+
+        let modeMenuBarItem = NSMenuItem(title: "Mode: Menu Bar / Taskbar Saja", action: #selector(menuSelectMenuBarOnlyMode), keyEquivalent: "")
+        modeMenuBarItem.target = self
+        modeMenuBarItem.state = store.preferences.displayMode == .menuBarOnly ? .on : .off
+        menu.addItem(modeMenuBarItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "Keluar TodoNotch", action: #selector(menuQuit), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
+    }
+
+    @objc private func menuToggleNotch() {
+        notchController.toggle()
+    }
+
+    @objc private func menuQuickAdd() {
+        if store.preferences.isNotchEnabled {
+            notchController.expand(interactive: true, focusQuickAdd: true)
+        } else {
+            togglePopover()
+        }
+    }
+
+    @objc private func menuOpenPopover() {
+        if notchController.isExpanded { notchController.collapse(force: true) }
+        togglePopover()
+    }
+
+    @objc private func menuOpenSettings() {
+        if store.preferences.isNotchEnabled {
+            notchController.expand(interactive: true, openSettings: true)
+        } else {
+            togglePopover(openSettings: true)
+        }
+    }
+
+    @objc private func menuSelectNotchMode() {
+        store.setDisplayMode(.notchAndMenuBar)
+        notchController.applyVisibilityPreference()
+    }
+
+    @objc private func menuSelectMenuBarOnlyMode() {
+        store.setDisplayMode(.menuBarOnly)
+        notchController.applyVisibilityPreference()
+    }
+
+    @objc private func menuQuit() {
+        NSApp.terminate(nil)
+    }
+}
