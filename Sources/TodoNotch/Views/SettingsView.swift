@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var store: TodoStore
+    let palette: AppPalette
     var onBack: () -> Void
 
     var body: some View {
@@ -17,10 +18,10 @@ struct SettingsView: View {
                             Text("Kembali")
                                 .font(.system(size: 12, weight: .medium))
                         }
-                        .foregroundStyle(Color.googleBlueLight)
+                        .foregroundStyle(palette.accent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Color.googleBlue.opacity(0.14), in: Capsule())
+                        .background(palette.accentFill.opacity(0.14), in: Capsule())
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -29,12 +30,20 @@ struct SettingsView: View {
 
                     Text("Pengaturan")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(palette.textPrimary)
 
                     Spacer()
 
-                    // Balance spacing
                     Color.clear.frame(width: 68, height: 1)
+                }
+
+                // Tema Gelap / Terang / Sistem
+                settingsSection(title: "Tema Tampilan") {
+                    HStack(spacing: 6) {
+                        ForEach(AppTheme.allCases) { theme in
+                            themeChip(theme)
+                        }
+                    }
                 }
 
                 // Mode Tampilan section
@@ -63,7 +72,7 @@ struct SettingsView: View {
                             )
                         )
 
-                        Divider().overlay(Color.white.opacity(0.07))
+                        Divider().overlay(palette.divider)
 
                         settingsToggleRow(
                             icon: "cursorarrow.motionlines",
@@ -79,10 +88,10 @@ struct SettingsView: View {
                         .opacity(store.preferences.isNotchEnabled ? 1 : 0.45)
                         .disabled(!store.preferences.isNotchEnabled)
                     }
-                    .background(Color.notchCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.07), lineWidth: 1)
+                            .stroke(palette.border, lineWidth: 1)
                     )
                 }
 
@@ -101,7 +110,7 @@ struct SettingsView: View {
                             )
                         )
 
-                        Divider().overlay(Color.white.opacity(0.07))
+                        Divider().overlay(palette.divider)
 
                         settingsToggleRow(
                             icon: "dock.rectangle",
@@ -115,33 +124,73 @@ struct SettingsView: View {
                             )
                         )
                     }
-                    .background(Color.notchCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.07), lineWidth: 1)
+                            .stroke(palette.border, lineWidth: 1)
                     )
                 }
 
-                // Data & App actions
-                settingsSection(title: "Data & Aplikasi") {
-                    HStack(spacing: 8) {
-                        Button {
-                            NSWorkspace.shared.open(store.storageDirectoryURL)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "folder")
-                                    .font(.system(size: 11.5))
-                                Text("Buka Folder Data")
-                                    .font(.system(size: 11.5, weight: .medium))
+                // Data & Uninstall
+                settingsSection(title: "Data & Uninstall") {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                NSWorkspace.shared.open(store.storageDirectoryURL)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "folder")
+                                        .font(.system(size: 11.5))
+                                    Text("Folder Data")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                }
+                                .foregroundStyle(palette.textPrimary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(palette.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(palette.border, lineWidth: 1)
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
-                            .foregroundStyle(.white.opacity(0.85))
+                            .buttonStyle(.plain)
+
+                            Button {
+                                AppUninstaller.confirmAndWipeDataOnly(store: store)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "eraser")
+                                        .font(.system(size: 11.5))
+                                    Text("Reset Data")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                }
+                                .foregroundStyle(palette.danger)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(palette.danger.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(palette.danger.opacity(0.25), lineWidth: 1)
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            AppUninstaller.confirmAndUninstallApp(store: store)
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "trash.fill")
+                                    .font(.system(size: 11.5))
+                                Text("Uninstall TodoNotch & Hapus Semua Data")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(Color.notchCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                            )
+                            .padding(.vertical, 9)
+                            .background(palette.danger, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -151,14 +200,14 @@ struct SettingsView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "power")
-                                    .font(.system(size: 11.5))
-                                Text("Keluar")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: 11))
+                                Text("Keluar TodoNotch")
+                                    .font(.system(size: 11.5, weight: .medium))
                             }
-                            .foregroundStyle(Color.googleRed)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color.googleRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -170,12 +219,41 @@ struct SettingsView: View {
         }
     }
 
+    private func themeChip(_ theme: AppTheme) -> some View {
+        let selected = store.preferences.theme == theme
+        return Button {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                store.setTheme(theme)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: theme.iconName)
+                    .font(.system(size: 12, weight: .medium))
+                Text(theme.title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+            }
+            .foregroundStyle(selected ? .white : palette.textSecondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? palette.accentFill : palette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(selected ? palette.accentFill : palette.border, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func settingsSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title.uppercased())
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.6)
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(palette.textMuted)
                 .padding(.leading, 4)
             content()
         }
@@ -193,20 +271,20 @@ struct SettingsView: View {
             HStack(spacing: 11) {
                 Image(systemName: iconName)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(selected ? Color.googleBlueLight : .white.opacity(0.55))
+                    .foregroundStyle(selected ? palette.accent : palette.textMuted)
                     .frame(width: 28, height: 28)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(selected ? Color.googleBlue.opacity(0.20) : Color.white.opacity(0.06))
+                            .fill(selected ? palette.accentFill.opacity(0.16) : palette.subtleFill)
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(mode.title)
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(palette.textPrimary)
                     Text(mode.subtitle)
                         .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.52))
+                        .foregroundStyle(palette.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -214,17 +292,17 @@ struct SettingsView: View {
 
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 16))
-                    .foregroundStyle(selected ? Color.googleBlueLight : .white.opacity(0.25))
+                    .foregroundStyle(selected ? palette.accent : palette.checkboxRing)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 9)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(selected ? Color.googleBlue.opacity(0.12) : Color.notchCard)
+                    .fill(selected ? palette.accentFill.opacity(0.10) : palette.card)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(selected ? Color.googleBlue.opacity(0.55) : Color.white.opacity(0.07), lineWidth: 1)
+                    .stroke(selected ? palette.accentFill.opacity(0.55) : palette.border, lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -240,16 +318,16 @@ struct SettingsView: View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 13))
-                .foregroundStyle(Color.googleBlueLight.opacity(0.85))
+                .foregroundStyle(palette.accent)
                 .frame(width: 22)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(palette.textPrimary)
                 Text(subtitle)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.48))
+                    .foregroundStyle(palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -259,7 +337,7 @@ struct SettingsView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(Color.googleBlue)
+                .tint(palette.accentFill)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

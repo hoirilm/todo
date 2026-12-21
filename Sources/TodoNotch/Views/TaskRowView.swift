@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Tactile Google Tasks-style circular checkbox with full hit-testable area
-/// (never relies on Color.clear hit-testing) and spring bounce feedback.
 struct CheckCircleButton: View {
     let isCompleted: Bool
+    let palette: AppPalette
     var diameter: CGFloat = 18
     var hitSize: CGFloat = 24
     let action: () -> Void
@@ -25,22 +24,21 @@ struct CheckCircleButton: View {
             }
         } label: {
             ZStack {
-                // Invisible solid hit target covering the full button frame
                 Rectangle()
                     .fill(Color.white.opacity(0.001))
 
                 Circle()
                     .fill(
                         isCompleted
-                            ? Color.googleBlue
-                            : (isHovering ? Color.googleBlue.opacity(0.18) : Color.white.opacity(0.001))
+                            ? palette.accentFill
+                            : (isHovering ? palette.accentFill.opacity(0.16) : Color.white.opacity(0.001))
                     )
                     .overlay(
                         Circle()
                             .strokeBorder(
                                 isCompleted
-                                    ? Color.googleBlue
-                                    : (isHovering ? Color.googleBlueLight : Color.white.opacity(0.45)),
+                                    ? palette.accentFill
+                                    : (isHovering ? palette.accent : palette.checkboxRing),
                                 lineWidth: diameter >= 17 ? 1.7 : 1.4
                             )
                     )
@@ -55,7 +53,7 @@ struct CheckCircleButton: View {
                 } else if isHovering {
                     Image(systemName: "checkmark")
                         .font(.system(size: diameter * 0.50, weight: .bold))
-                        .foregroundStyle(Color.googleBlueLight.opacity(0.75))
+                        .foregroundStyle(palette.accent.opacity(0.8))
                         .transition(.opacity)
                 }
             }
@@ -74,6 +72,7 @@ struct CheckCircleButton: View {
 struct TaskRowView: View {
     @Bindable var store: TodoStore
     let task: TodoItem
+    let palette: AppPalette
     var showListBadge: Bool = false
 
     @State private var isHovered = false
@@ -101,13 +100,13 @@ struct TaskRowView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(
                     isExpanded
-                        ? Color.notchCard
-                        : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+                        ? palette.card
+                        : (isHovered ? palette.rowHover : Color.clear)
                 )
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(isExpanded ? Color.white.opacity(0.10) : Color.clear, lineWidth: 1)
+                .stroke(isExpanded ? palette.border : Color.clear, lineWidth: 1)
         )
         .animation(.spring(response: 0.34, dampingFraction: 0.84), value: isExpanded)
         .animation(.easeOut(duration: 0.15), value: isHovered)
@@ -130,28 +129,27 @@ struct TaskRowView: View {
 
     private var mainRow: some View {
         HStack(alignment: .top, spacing: 8) {
-            CheckCircleButton(isCompleted: task.isCompleted, diameter: 18, hitSize: 24) {
+            CheckCircleButton(isCompleted: task.isCompleted, palette: palette, diameter: 18, hitSize: 24) {
                 withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
                     store.toggleTaskCompletion(task.id)
                 }
             }
             .padding(.top, -1)
 
-            // Title & metadata
             VStack(alignment: .leading, spacing: 4) {
                 if isExpanded && !task.isCompleted {
-                    TextField("Task title", text: $draftTitle)
+                    TextField("Judul tugas", text: $draftTitle)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(palette.textPrimary)
                         .onChange(of: draftTitle) { _, newValue in
                             store.updateTask(task.id, title: newValue)
                         }
                 } else {
                     Text(task.title)
                         .font(.system(size: 13, weight: .regular))
-                        .strikethrough(task.isCompleted, color: .white.opacity(0.4))
-                        .foregroundStyle(task.isCompleted ? .white.opacity(0.42) : .white.opacity(0.95))
+                        .strikethrough(task.isCompleted, color: palette.textCompleted)
+                        .foregroundStyle(task.isCompleted ? palette.textCompleted : palette.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -159,7 +157,7 @@ struct TaskRowView: View {
                     if !task.notes.isEmpty {
                         Text(task.notes)
                             .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(palette.textMuted)
                             .lineLimit(2)
                     }
 
@@ -176,7 +174,6 @@ struct TaskRowView: View {
                 }
             }
 
-            // Right side: Star or Delete when completed
             HStack(spacing: 6) {
                 if task.isCompleted {
                     if isHovered {
@@ -187,7 +184,7 @@ struct TaskRowView: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.system(size: 11.5))
-                                .foregroundStyle(.white.opacity(0.5))
+                                .foregroundStyle(palette.textMuted)
                                 .frame(width: 24, height: 24)
                                 .contentShape(Rectangle())
                         }
@@ -204,8 +201,8 @@ struct TaskRowView: View {
                             .font(.system(size: 13))
                             .foregroundStyle(
                                 task.isStarred
-                                    ? Color.googleStar
-                                    : .white.opacity(isHovered || isExpanded ? 0.48 : 0.16)
+                                    ? palette.star
+                                    : (isHovered || isExpanded ? palette.textMuted : palette.faintStar)
                             )
                             .scaleEffect(task.isStarred ? 1.06 : 1.0)
                             .frame(width: 24, height: 24)
@@ -247,19 +244,19 @@ struct TaskRowView: View {
                         Text("\(doneCount)/\(task.subtasks.count)")
                             .font(.system(size: 10.5, weight: .medium, design: .rounded))
                     }
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(palette.textSecondary)
                     .padding(.horizontal, 6.5)
                     .padding(.vertical, 2.5)
-                    .background(Color.white.opacity(0.06), in: Capsule())
+                    .background(palette.subtleFill, in: Capsule())
                 }
 
                 if showListBadge {
                     Text(store.listName(for: task.listId))
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(palette.textSecondary)
                         .padding(.horizontal, 6.5)
                         .padding(.vertical, 2.5)
-                        .background(Color.white.opacity(0.06), in: Capsule())
+                        .background(palette.subtleFill, in: Capsule())
                 }
             }
             .padding(.top, 2)
@@ -267,32 +264,31 @@ struct TaskRowView: View {
     }
 
     private var dueDateForegroundColor: Color {
-        if task.isOverdue { return Color.googleRed }
-        if task.isDueToday { return Color.googleBlueLight }
-        return .white.opacity(0.68)
+        if task.isOverdue { return palette.danger }
+        if task.isDueToday { return palette.accent }
+        return palette.textSecondary
     }
 
     private var dueDateBackgroundColor: Color {
-        if task.isOverdue { return Color.googleRed.opacity(0.16) }
-        if task.isDueToday { return Color.googleBlue.opacity(0.20) }
-        return Color.white.opacity(0.07)
+        if task.isOverdue { return palette.danger.opacity(0.14) }
+        if task.isDueToday { return palette.accentFill.opacity(0.15) }
+        return palette.subtleFill
     }
 
     // MARK: - Inline Expanded Editor
 
     private var expandedEditor: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Details / Notes
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "text.alignleft")
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(palette.textMuted)
                     .padding(.top, 2)
 
                 TextField("Tambah detail", text: $draftNotes, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.84))
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(1...4)
                     .onChange(of: draftNotes) { _, newValue in
                         store.updateTask(task.id, notes: newValue)
@@ -301,11 +297,10 @@ struct TaskRowView: View {
             .padding(.leading, 32)
             .padding(.top, 6)
 
-            // Due Date Controls
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(palette.textMuted)
 
                 datePresetButton("Today", daysFromToday: 0)
                 datePresetButton("Tomorrow", daysFromToday: 1)
@@ -316,10 +311,10 @@ struct TaskRowView: View {
                 } label: {
                     Image(systemName: "calendar.badge.plus")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(task.dueDate != nil ? Color.googleBlueLight : .white.opacity(0.6))
+                        .foregroundStyle(task.dueDate != nil ? palette.accent : palette.textSecondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3.5)
-                        .background(Color.white.opacity(0.07), in: Capsule())
+                        .background(palette.subtleFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $showDatePicker, arrowEdge: .bottom) {
@@ -344,7 +339,7 @@ struct TaskRowView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(palette.textMuted)
                     }
                     .buttonStyle(.plain)
                     .help("Hapus tanggal")
@@ -358,7 +353,7 @@ struct TaskRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(task.subtasks) { sub in
                     HStack(spacing: 6) {
-                        CheckCircleButton(isCompleted: sub.isCompleted, diameter: 14, hitSize: 22) {
+                        CheckCircleButton(isCompleted: sub.isCompleted, palette: palette, diameter: 14, hitSize: 22) {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                                 store.toggleSubtask(taskId: task.id, subtaskId: sub.id)
                             }
@@ -366,8 +361,8 @@ struct TaskRowView: View {
 
                         Text(sub.title)
                             .font(.system(size: 12))
-                            .strikethrough(sub.isCompleted, color: .white.opacity(0.35))
-                            .foregroundStyle(sub.isCompleted ? .white.opacity(0.4) : .white.opacity(0.88))
+                            .strikethrough(sub.isCompleted, color: palette.textCompleted)
+                            .foregroundStyle(sub.isCompleted ? palette.textCompleted : palette.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .onTapGesture {
@@ -383,7 +378,7 @@ struct TaskRowView: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.38))
+                                .foregroundStyle(palette.textMuted)
                                 .frame(width: 20, height: 20)
                                 .contentShape(Rectangle())
                         }
@@ -391,17 +386,16 @@ struct TaskRowView: View {
                     }
                 }
 
-                // Add subtask input
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.38))
+                        .foregroundStyle(palette.textMuted)
                         .frame(width: 22)
 
                     TextField("Tambah subtask", text: $newSubtaskTitle)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(palette.textPrimary)
                         .onSubmit {
                             let trimmed = newSubtaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !trimmed.isEmpty else { return }
@@ -416,10 +410,9 @@ struct TaskRowView: View {
             .padding(.leading, 28)
 
             Divider()
-                .overlay(Color.white.opacity(0.07))
+                .overlay(palette.divider)
                 .padding(.leading, 32)
 
-            // Footer actions
             HStack(spacing: 10) {
                 Menu {
                     ForEach(store.lists) { list in
@@ -441,7 +434,7 @@ struct TaskRowView: View {
                         Text(store.listName(for: task.listId))
                             .font(.system(size: 11))
                     }
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(palette.textSecondary)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -459,7 +452,7 @@ struct TaskRowView: View {
                         Text("Hapus")
                             .font(.system(size: 11))
                     }
-                    .foregroundStyle(Color.googleRed.opacity(0.88))
+                    .foregroundStyle(palette.danger)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
@@ -473,7 +466,7 @@ struct TaskRowView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.googleBlueLight)
+                .foregroundStyle(palette.accent)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
                 .contentShape(Rectangle())
@@ -500,11 +493,11 @@ struct TaskRowView: View {
         } label: {
             Text(label)
                 .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(isSelected ? .white : .white.opacity(0.7))
+                .foregroundStyle(isSelected ? .white : palette.textSecondary)
                 .padding(.horizontal, 7.5)
                 .padding(.vertical, 3.5)
                 .background(
-                    isSelected ? Color.googleBlue.opacity(0.88) : Color.white.opacity(0.07),
+                    isSelected ? palette.accentFill : palette.subtleFill,
                     in: Capsule()
                 )
         }

@@ -13,8 +13,11 @@ Aplikasi to-do list ringan ala **Google Tasks** untuk macOS yang menempel di **N
   - **Quick Add** inline (`⌘N` saat panel terbuka) dengan catatan, tanggal jatuh tempo (*Today*, *Tomorrow*, *Date Picker*), dan bintang.
   - **Inline Task Editor**: klik tugas untuk edit judul, tambah catatan, ubah tanggal, kelola **Subtask**, pindah list, atau hapus.
   - **Sorting** (*My order*, *Date*, *Starred first*) dan bagian **Completed (N)** yang bisa dilipat/dibersihkan.
-- **100% Lokal & Offline**
-  - Data otomatis tersimpan sebagai JSON di `~/Library/Application Support/TodoNotch/tasks.json`.
+- **100% Lokal, Tema & Uninstall Bersih**
+  - Pilihan **Tema Gelap, Terang, atau Ikuti Sistem** (tombol cepat di header, Pengaturan, dan Menu Bar).
+  - **Mode Tampilan** fleksibel: *Notch + Menu Bar* atau *Menu Bar / Taskbar Saja* (+ opsi ikon di Dock).
+  - Data tersimpan otomatis secara offline di `~/Library/Application Support/TodoNotch/tasks.json`.
+  - Dilengkapi menu **Reset Data Lokal** dan **Uninstall TodoNotch** (menghapus aplikasi beserta seluruh data, cache, dan preferensi lokal di Mac).
 
 ## Cara Instalasi (Installer `.dmg`)
 

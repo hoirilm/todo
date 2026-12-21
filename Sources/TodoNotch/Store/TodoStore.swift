@@ -13,6 +13,9 @@ final class TodoStore {
     var expandedTaskId: UUID? = nil
     var showCompletedSection: Bool = false
 
+    /// Set to true during uninstall so applicationWillTerminate won't re-create tasks.json
+    var suppressPersistence: Bool = false
+
     private let storageURL: URL
 
     var storageDirectoryURL: URL {
@@ -299,9 +302,27 @@ final class TodoStore {
         save()
     }
 
+    func setTheme(_ theme: AppTheme) {
+        preferences.theme = theme
+        save()
+    }
+
+    func resetToEmptyState() {
+        let defaultList = TaskList(name: "My Tasks", colorHex: "#4285F4")
+        lists = [defaultList]
+        tasks = []
+        selectedTab = .list(defaultList.id)
+        expandedTaskId = nil
+        showCompletedSection = false
+        preferences = AppPreferences()
+    }
+
     // MARK: - Persistence
 
     func save() {
+        guard !suppressPersistence else { return }
+        let dir = storageURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let state = PersistedState(
             lists: lists,
             tasks: tasks,

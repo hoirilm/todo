@@ -3,6 +3,15 @@ import SwiftUI
 struct NotchContainerView: View {
     @Bindable var store: TodoStore
     @Bindable var controller: NotchController
+    @Environment(\.colorScheme) private var systemColorScheme
+
+    private var effectiveColorScheme: ColorScheme {
+        store.preferences.theme.preferredColorScheme ?? systemColorScheme
+    }
+
+    private var palette: AppPalette {
+        AppPalette(colorScheme: effectiveColorScheme)
+    }
 
     private var morphAnimation: Animation {
         controller.isExpanded
@@ -40,14 +49,14 @@ struct NotchContainerView: View {
 
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                // Liquid black notch silhouette
+                // Collapsed pill stays pitch-black to blend into the hardware notch;
+                // expanded surface adapts cleanly to Dark or Light theme.
                 shape
                     .fill(
                         LinearGradient(
-                            colors: [
-                                Color.black,
-                                controller.isExpanded ? Color.notchSurface : Color.black
-                            ],
+                            colors: controller.isExpanded
+                                ? [palette.notchExpandedTop, palette.surface]
+                                : [Color.black, Color.black],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -55,19 +64,18 @@ struct NotchContainerView: View {
                     .overlay(
                         shape.stroke(
                             controller.isExpanded
-                                ? Color.white.opacity(0.12)
+                                ? palette.border
                                 : (controller.isHovering ? Color.googleBlueLight.opacity(0.32) : Color.white.opacity(0.08)),
                             lineWidth: 1
                         )
                     )
                     .shadow(
-                        color: Color.black.opacity(controller.isExpanded ? 0.58 : 0.25),
+                        color: Color.black.opacity(controller.isExpanded ? (palette.isDark ? 0.58 : 0.24) : 0.25),
                         radius: controller.isExpanded ? 20 : 6,
                         x: 0,
                         y: controller.isExpanded ? 11 : 2
                     )
 
-                // Clipped content layer so expansion feels like liquid Dynamic Island morphing
                 ZStack(alignment: .top) {
                     if controller.isExpanded {
                         TodoPanelContentView(
@@ -107,6 +115,7 @@ struct NotchContainerView: View {
             .contentShape(shape)
             .animation(morphAnimation, value: controller.isExpanded)
             .animation(.spring(response: 0.30, dampingFraction: 0.75), value: controller.isHovering)
+            .animation(.easeInOut(duration: 0.22), value: store.preferences.theme)
             .onHover { hovering in
                 controller.handleHoverChanged(hovering)
             }
@@ -115,6 +124,7 @@ struct NotchContainerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.clear)
+        .preferredColorScheme(store.preferences.theme.preferredColorScheme)
     }
 
     @ViewBuilder

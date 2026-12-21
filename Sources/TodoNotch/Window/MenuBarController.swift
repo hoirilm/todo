@@ -16,6 +16,7 @@ final class MenuBarController: NSObject {
         setupStatusItem()
         setupPopover()
         applyDockPolicy()
+        applyPopoverAppearance()
         observeStateUpdates()
     }
 
@@ -31,7 +32,7 @@ final class MenuBarController: NSObject {
 
     private func setupPopover() {
         popover = NSPopover()
-        popover.contentSize = NSSize(width: 392, height: 500)
+        popover.contentSize = NSSize(width: 392, height: 510)
         popover.behavior = .transient
         popover.animates = true
         refreshPopoverContent(openSettings: false)
@@ -49,6 +50,11 @@ final class MenuBarController: NSObject {
             }
         )
         popover.contentViewController = NSHostingController(rootView: view)
+        applyPopoverAppearance()
+    }
+
+    private func applyPopoverAppearance() {
+        popover.appearance = store.preferences.theme.nsAppearance
     }
 
     private func observeStateUpdates() {
@@ -58,12 +64,14 @@ final class MenuBarController: NSObject {
             _ = store.preferences.displayMode
             _ = store.preferences.showNotchPill
             _ = store.preferences.showInDock
+            _ = store.preferences.theme
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.updateButtonAppearance()
                 self.notchController.applyVisibilityPreference()
                 self.applyDockPolicy()
+                self.applyPopoverAppearance()
                 self.observeStateUpdates()
             }
         }
@@ -180,6 +188,29 @@ final class MenuBarController: NSObject {
         modeMenuBarItem.state = store.preferences.displayMode == .menuBarOnly ? .on : .off
         menu.addItem(modeMenuBarItem)
 
+        // Submenu Tema
+        let themeSubmenu = NSMenu()
+        for theme in AppTheme.allCases {
+            let item = NSMenuItem(title: theme.title, action: #selector(menuSelectTheme(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = theme.rawValue
+            item.state = store.preferences.theme == theme ? .on : .off
+            themeSubmenu.addItem(item)
+        }
+        let themeRoot = NSMenuItem(title: "Tema", action: nil, keyEquivalent: "")
+        themeRoot.submenu = themeSubmenu
+        menu.addItem(themeRoot)
+
+        menu.addItem(.separator())
+
+        let wipeDataItem = NSMenuItem(title: "Hapus Semua Data Lokal...", action: #selector(menuWipeData), keyEquivalent: "")
+        wipeDataItem.target = self
+        menu.addItem(wipeDataItem)
+
+        let uninstallItem = NSMenuItem(title: "Uninstall TodoNotch...", action: #selector(menuUninstall), keyEquivalent: "")
+        uninstallItem.target = self
+        menu.addItem(uninstallItem)
+
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Keluar TodoNotch", action: #selector(menuQuit), keyEquivalent: "q")
@@ -224,6 +255,20 @@ final class MenuBarController: NSObject {
     @objc private func menuSelectMenuBarOnlyMode() {
         store.setDisplayMode(.menuBarOnly)
         notchController.applyVisibilityPreference()
+    }
+
+    @objc private func menuSelectTheme(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let theme = AppTheme(rawValue: raw) else { return }
+        store.setTheme(theme)
+    }
+
+    @objc private func menuWipeData() {
+        AppUninstaller.confirmAndWipeDataOnly(store: store)
+    }
+
+    @objc private func menuUninstall() {
+        AppUninstaller.confirmAndUninstallApp(store: store)
     }
 
     @objc private func menuQuit() {

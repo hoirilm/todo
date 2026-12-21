@@ -116,8 +116,33 @@ enum DisplayMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum AppTheme: String, Codable, CaseIterable, Identifiable {
+    case dark = "dark"
+    case light = "light"
+    case system = "system"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dark: return "Gelap"
+        case .light: return "Terang"
+        case .system: return "Sistem"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .dark: return "moon.fill"
+        case .light: return "sun.max.fill"
+        case .system: return "circle.lefthalf.filled"
+        }
+    }
+}
+
 struct AppPreferences: Codable, Equatable {
     var displayMode: DisplayMode = .notchAndMenuBar
+    var theme: AppTheme = .dark
     var hoverToOpen: Bool = true
     var showNotchPill: Bool = true
     var showBadgeCountInMenuBar: Bool = true
@@ -126,6 +151,7 @@ struct AppPreferences: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case displayMode
+        case theme
         case hoverToOpen
         case showNotchPill
         case showBadgeCountInMenuBar
@@ -135,6 +161,7 @@ struct AppPreferences: Codable, Equatable {
 
     init(
         displayMode: DisplayMode = .notchAndMenuBar,
+        theme: AppTheme = .dark,
         hoverToOpen: Bool = true,
         showNotchPill: Bool = true,
         showBadgeCountInMenuBar: Bool = true,
@@ -142,6 +169,7 @@ struct AppPreferences: Codable, Equatable {
         sortOption: TaskSortOption = .myOrder
     ) {
         self.displayMode = displayMode
+        self.theme = theme
         self.hoverToOpen = hoverToOpen
         self.showNotchPill = showNotchPill
         self.showBadgeCountInMenuBar = showBadgeCountInMenuBar
@@ -155,6 +183,7 @@ struct AppPreferences: Codable, Equatable {
         self.showNotchPill = savedShowNotch
         self.displayMode = try c.decodeIfPresent(DisplayMode.self, forKey: .displayMode)
             ?? (savedShowNotch ? .notchAndMenuBar : .menuBarOnly)
+        self.theme = try c.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .dark
         self.hoverToOpen = try c.decodeIfPresent(Bool.self, forKey: .hoverToOpen) ?? true
         self.showBadgeCountInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showBadgeCountInMenuBar) ?? true
         self.showInDock = try c.decodeIfPresent(Bool.self, forKey: .showInDock) ?? false

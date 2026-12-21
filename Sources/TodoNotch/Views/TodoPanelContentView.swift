@@ -8,6 +8,7 @@ struct TodoPanelContentView: View {
     var showsNotchChrome: Bool
     var onClose: () -> Void
 
+    @Environment(\.colorScheme) private var systemColorScheme
     @Namespace private var tabIndicatorNamespace
 
     @State private var showingSettings = false
@@ -30,10 +31,18 @@ struct TodoPanelContentView: View {
 
     private let paletteHexes = ["#4285F4", "#34A853", "#FBBC04", "#EA4335", "#A142F4", "#24C1E0"]
 
+    private var effectiveColorScheme: ColorScheme {
+        store.preferences.theme.preferredColorScheme ?? systemColorScheme
+    }
+
+    private var palette: AppPalette {
+        AppPalette(colorScheme: effectiveColorScheme)
+    }
+
     var body: some View {
         ZStack {
             if showingSettings {
-                SettingsView(store: store) {
+                SettingsView(store: store, palette: palette) {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
                         showingSettings = false
                     }
@@ -50,9 +59,10 @@ struct TodoPanelContentView: View {
                     ))
             }
         }
-        .background(showsNotchChrome ? Color.clear : Color.notchSurface)
-        .preferredColorScheme(.dark)
+        .background(showsNotchChrome ? Color.clear : palette.surface)
+        .preferredColorScheme(store.preferences.theme.preferredColorScheme)
         .animation(.spring(response: 0.34, dampingFraction: 0.84), value: showingSettings)
+        .animation(.easeInOut(duration: 0.2), value: store.preferences.theme)
         .onChange(of: focusQuickAddToken) { _, _ in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingSettings = false
@@ -90,7 +100,7 @@ struct TodoPanelContentView: View {
             }
 
             Divider()
-                .overlay(Color.white.opacity(0.08))
+                .overlay(palette.divider)
 
             quickAddSection
                 .padding(.horizontal, 14)
@@ -108,24 +118,40 @@ struct TodoPanelContentView: View {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.googleBlueLight)
+                    .foregroundStyle(palette.accent)
                 Text("Tasks")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.textPrimary)
 
                 if store.totalIncompleteCount > 0 {
                     Text("\(store.totalIncompleteCount)")
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.googleBlueLight)
+                        .foregroundStyle(palette.accent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
-                        .background(Color.googleBlue.opacity(0.18), in: Capsule())
+                        .background(palette.accentFill.opacity(0.15), in: Capsule())
                         .contentTransition(.numericText())
                 }
             }
 
             Spacer()
+
+            // Quick dark/light theme toggle right in header
+            Button {
+                let next: AppTheme = effectiveColorScheme == .dark ? .light : .dark
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    store.setTheme(next)
+                }
+            } label: {
+                Image(systemName: effectiveColorScheme == .dark ? "sun.max" : "moon.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(effectiveColorScheme == .dark ? "Beralih ke Tema Terang" : "Beralih ke Tema Gelap")
 
             // Sort & list options menu
             Menu {
@@ -180,7 +206,7 @@ struct TodoPanelContentView: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 13.5))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(palette.textSecondary)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
@@ -197,7 +223,7 @@ struct TodoPanelContentView: View {
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12.5))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(palette.textSecondary)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
@@ -212,10 +238,10 @@ struct TodoPanelContentView: View {
                 } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
                         .font(.system(size: 12))
-                        .foregroundStyle(isPinned ? Color.googleBlueLight : .white.opacity(0.65))
+                        .foregroundStyle(isPinned ? palette.accent : palette.textSecondary)
                         .frame(width: 24, height: 24)
                         .background(
-                            Circle().fill(isPinned ? Color.googleBlue.opacity(0.22) : Color.clear)
+                            Circle().fill(isPinned ? palette.accentFill.opacity(0.18) : Color.clear)
                         )
                         .contentShape(Rectangle())
                 }
@@ -225,7 +251,7 @@ struct TodoPanelContentView: View {
                 Button(action: onClose) {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(palette.textSecondary)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
@@ -238,23 +264,23 @@ struct TodoPanelContentView: View {
         .padding(.bottom, 6)
     }
 
-    // MARK: - Google Tasks Horizontal List Tabs (with sliding underline)
+    // MARK: - Horizontal List Tabs
 
     private var listTabsBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 tabButton(
                     isSelected: store.selectedTab == .starred,
-                    accentColor: Color.googleStar
+                    accentColor: palette.star
                 ) {
                     HStack(spacing: 4) {
                         Image(systemName: store.selectedTab == .starred ? "star.fill" : "star")
                             .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(store.selectedTab == .starred ? Color.googleStar : .white.opacity(0.65))
+                            .foregroundStyle(store.selectedTab == .starred ? palette.star : palette.textSecondary)
                         if store.starredIncompleteCount > 0 {
                             Text("\(store.starredIncompleteCount)")
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(palette.textMuted)
                         }
                     }
                 } action: {
@@ -278,12 +304,12 @@ struct TodoPanelContentView: View {
                                 .frame(width: 6, height: 6)
                             Text(list.name)
                                 .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? .white : .white.opacity(0.68))
+                                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                 .lineLimit(1)
                             if count > 0 {
                                 Text("\(count)")
                                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(palette.textMuted)
                             }
                         }
                     } action: {
@@ -310,10 +336,10 @@ struct TodoPanelContentView: View {
                         Text("New list")
                             .font(.system(size: 11.5, weight: .medium))
                     }
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(palette.textSecondary)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.06), in: Capsule())
+                    .background(palette.subtleFill, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -362,7 +388,7 @@ struct TodoPanelContentView: View {
                 TextField("Nama list baru...", text: $newListName)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.textPrimary)
                     .focused($newListFocused)
                     .onSubmit { submitNewList() }
 
@@ -374,26 +400,26 @@ struct TodoPanelContentView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 11.5))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(palette.textSecondary)
 
                 Button("Buat") { submitNewList() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(newListName.trimmingCharacters(in: .whitespaces).isEmpty ? .white.opacity(0.3) : Color.googleBlueLight)
+                    .foregroundStyle(newListName.trimmingCharacters(in: .whitespaces).isEmpty ? palette.textMuted : palette.accent)
                     .disabled(newListName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
 
             HStack(spacing: 8) {
                 Text("Warna")
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(palette.textMuted)
                 ForEach(paletteHexes, id: \.self) { hex in
                     Circle()
                         .fill(Color(hex: hex))
                         .frame(width: 14, height: 14)
                         .overlay(
                             Circle()
-                                .stroke(.white, lineWidth: newListColorHex == hex ? 1.8 : 0)
+                                .stroke(palette.textPrimary, lineWidth: newListColorHex == hex ? 1.8 : 0)
                                 .padding(-2)
                         )
                         .onTapGesture {
@@ -407,7 +433,7 @@ struct TodoPanelContentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.04))
+        .background(palette.subtleBanner)
     }
 
     private var renameListInlineBar: some View {
@@ -415,7 +441,7 @@ struct TodoPanelContentView: View {
             TextField("Nama list...", text: $renameListText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.textPrimary)
                 .onSubmit { submitRenameList() }
 
             Button("Batal") {
@@ -425,16 +451,16 @@ struct TodoPanelContentView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 11.5))
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(palette.textSecondary)
 
             Button("Simpan") { submitRenameList() }
                 .buttonStyle(.plain)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(Color.googleBlueLight)
+                .foregroundStyle(palette.accent)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(Color.white.opacity(0.04))
+        .background(palette.subtleBanner)
     }
 
     private func submitNewList() {
@@ -462,12 +488,12 @@ struct TodoPanelContentView: View {
             HStack(spacing: 10) {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 17))
-                    .foregroundStyle(Color.googleBlueLight)
+                    .foregroundStyle(palette.accent)
 
                 TextField("Tambah tugas...", text: $newTaskTitle)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.textPrimary)
                     .focused($quickAddFocused)
                     .onTapGesture {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -483,7 +509,7 @@ struct TodoPanelContentView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(Color.googleBlue, in: Capsule())
+                            .background(palette.accentFill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -495,7 +521,7 @@ struct TodoPanelContentView: View {
                     TextField("Detail (opsional)", text: $newTaskNotes)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(palette.textSecondary)
                         .padding(.leading, 27)
                         .onSubmit { submitNewTask() }
 
@@ -516,10 +542,10 @@ struct TodoPanelContentView: View {
                                         .font(.system(size: 11, weight: .medium))
                                 }
                             }
-                            .foregroundStyle(newTaskDueDate != nil ? Color.googleBlueLight : .white.opacity(0.65))
+                            .foregroundStyle(newTaskDueDate != nil ? palette.accent : palette.textSecondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.white.opacity(0.07), in: Capsule())
+                            .background(palette.subtleFill, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .popover(isPresented: $showNewTaskDatePicker, arrowEdge: .bottom) {
@@ -542,7 +568,7 @@ struct TodoPanelContentView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .font(.system(size: 12))
-                                    .foregroundStyle(Color.googleRed)
+                                    .foregroundStyle(palette.danger)
                                 }
                             }
                             .padding(12)
@@ -554,7 +580,7 @@ struct TodoPanelContentView: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(palette.textMuted)
                             }
                             .buttonStyle(.plain)
                         }
@@ -568,7 +594,7 @@ struct TodoPanelContentView: View {
                         } label: {
                             Image(systemName: (newTaskStarred || store.selectedTab == .starred) ? "star.fill" : "star")
                                 .font(.system(size: 13))
-                                .foregroundStyle((newTaskStarred || store.selectedTab == .starred) ? Color.googleStar : .white.opacity(0.55))
+                                .foregroundStyle((newTaskStarred || store.selectedTab == .starred) ? palette.star : palette.textMuted)
                                 .frame(width: 24, height: 24)
                                 .contentShape(Rectangle())
                         }
@@ -586,7 +612,7 @@ struct TodoPanelContentView: View {
                         } label: {
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.45))
+                                .foregroundStyle(palette.textMuted)
                                 .frame(width: 22, height: 22)
                                 .contentShape(Rectangle())
                         }
@@ -599,11 +625,11 @@ struct TodoPanelContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(Color.notchCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(
-                    quickAddFocused ? Color.googleBlue.opacity(0.55) : Color.white.opacity(0.07),
+                    quickAddFocused ? palette.accentFill.opacity(0.6) : palette.border,
                     lineWidth: 1
                 )
         )
@@ -623,11 +649,11 @@ struct TodoPanelContentView: View {
         } label: {
             Text(title)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(isSelected ? .white : .white.opacity(0.72))
+                .foregroundStyle(isSelected ? .white : palette.textSecondary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(
-                    isSelected ? Color.googleBlue.opacity(0.85) : Color.white.opacity(0.07),
+                    isSelected ? palette.accentFill : palette.subtleFill,
                     in: Capsule()
                 )
         }
@@ -670,6 +696,7 @@ struct TodoPanelContentView: View {
                         TaskRowView(
                             store: store,
                             task: task,
+                            palette: palette,
                             showListBadge: store.selectedTab == .starred
                         )
                         .transition(.asymmetric(
@@ -695,13 +722,13 @@ struct TodoPanelContentView: View {
         VStack(spacing: 8) {
             Image(systemName: store.selectedTab == .starred ? "star.circle" : "checkmark.circle")
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(store.selectedTab == .starred ? Color.googleStar.opacity(0.6) : Color.googleBlueLight.opacity(0.6))
+                .foregroundStyle(store.selectedTab == .starred ? palette.star.opacity(0.65) : palette.accent.opacity(0.65))
             Text(store.selectedTab == .starred ? "Belum ada tugas berbintang" : "Belum ada tugas")
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(palette.textPrimary)
             Text(store.selectedTab == .starred ? "Tandai bintang pada tugas penting agar cepat ditemukan di sini." : "Tambahkan tugas di atas untuk memulai.")
                 .font(.system(size: 11.5))
-                .foregroundStyle(.white.opacity(0.48))
+                .foregroundStyle(palette.textMuted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
         }
@@ -711,13 +738,13 @@ struct TodoPanelContentView: View {
         VStack(spacing: 6) {
             Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 26))
-                .foregroundStyle(Color.googleGreen)
+                .foregroundStyle(palette.success)
             Text("Semua tugas selesai!")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(palette.textPrimary)
             Text("Kerja bagus!")
                 .font(.system(size: 11.5))
-                .foregroundStyle(.white.opacity(0.48))
+                .foregroundStyle(palette.textMuted)
         }
     }
 
@@ -736,7 +763,7 @@ struct TodoPanelContentView: View {
                         Text("Selesai (\(completed.count))")
                             .font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(palette.textSecondary)
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
                 }
@@ -752,7 +779,7 @@ struct TodoPanelContentView: View {
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.googleRed.opacity(0.85))
+                    .foregroundStyle(palette.danger)
                 }
             }
             .padding(.horizontal, 8)
@@ -763,6 +790,7 @@ struct TodoPanelContentView: View {
                     TaskRowView(
                         store: store,
                         task: task,
+                        palette: palette,
                         showListBadge: store.selectedTab == .starred
                     )
                     .transition(.opacity.combined(with: .move(edge: .top)))
