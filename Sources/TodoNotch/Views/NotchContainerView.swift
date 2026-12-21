@@ -3,10 +3,9 @@ import SwiftUI
 struct NotchContainerView: View {
     @Bindable var store: TodoStore
     @Bindable var controller: NotchController
-    @Environment(\.colorScheme) private var systemColorScheme
 
     private var effectiveColorScheme: ColorScheme {
-        store.preferences.theme.preferredColorScheme ?? systemColorScheme
+        store.resolvedColorScheme
     }
 
     private var palette: AppPalette {
@@ -124,7 +123,7 @@ struct NotchContainerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.clear)
-        .preferredColorScheme(store.preferences.theme.preferredColorScheme)
+        .preferredColorScheme(effectiveColorScheme)
     }
 
     @ViewBuilder

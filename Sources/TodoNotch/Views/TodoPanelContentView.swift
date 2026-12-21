@@ -8,7 +8,6 @@ struct TodoPanelContentView: View {
     var showsNotchChrome: Bool
     var onClose: () -> Void
 
-    @Environment(\.colorScheme) private var systemColorScheme
     @Namespace private var tabIndicatorNamespace
 
     @State private var showingSettings = false
@@ -32,7 +31,7 @@ struct TodoPanelContentView: View {
     private let paletteHexes = ["#4285F4", "#34A853", "#FBBC04", "#EA4335", "#A142F4", "#24C1E0"]
 
     private var effectiveColorScheme: ColorScheme {
-        store.preferences.theme.preferredColorScheme ?? systemColorScheme
+        store.resolvedColorScheme
     }
 
     private var palette: AppPalette {
@@ -60,9 +59,9 @@ struct TodoPanelContentView: View {
             }
         }
         .background(showsNotchChrome ? Color.clear : palette.surface)
-        .preferredColorScheme(store.preferences.theme.preferredColorScheme)
+        .preferredColorScheme(effectiveColorScheme)
         .animation(.spring(response: 0.34, dampingFraction: 0.84), value: showingSettings)
-        .animation(.easeInOut(duration: 0.2), value: store.preferences.theme)
+        .animation(.easeInOut(duration: 0.2), value: effectiveColorScheme)
         .onChange(of: focusQuickAddToken) { _, _ in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingSettings = false

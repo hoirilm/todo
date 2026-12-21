@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -9,6 +10,9 @@ final class TodoStore {
     var selectedTab: ListSelection = .starred
     var preferences: AppPreferences = AppPreferences()
 
+    /// Tracks the real macOS system appearance (Dark vs Light) so `.system` theme always resolves accurately
+    var systemIsDark: Bool = true
+
     /// UI state shared between Notch & Popover
     var expandedTaskId: UUID? = nil
     var showCompletedSection: Bool = false
@@ -17,6 +21,15 @@ final class TodoStore {
     var suppressPersistence: Bool = false
 
     private let storageURL: URL
+    private var themeChangeObserver: NSObjectProtocol?
+
+    var resolvedColorScheme: ColorScheme {
+        switch preferences.theme {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return systemIsDark ? .dark : .light
+        }
+    }
 
     var storageDirectoryURL: URL {
         storageURL.deletingLastPathComponent()
@@ -28,6 +41,45 @@ final class TodoStore {
         try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
         self.storageURL = appDir.appendingPathComponent("tasks.json")
         load()
+        refreshSystemAppearance()
+        observeSystemAppearanceChanges()
+    }
+
+    func refreshSystemAppearance() {
+        // 1. Instant synchronous read from macOS global domain (immune to NSApp.appearance overrides)
+        let globalStyle = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleInterfaceStyle"] as? String
+        if let globalStyle {
+            systemIsDark = (globalStyle.lowercased() == "dark")
+        } else if preferences.theme == .system {
+            let match = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            systemIsDark = (match == .darkAqua)
+        } else {
+            systemIsDark = false
+        }
+
+        // 2. Confirm asynchronously via AppKit effectiveAppearance after NSApp.appearance = nil settles
+        if preferences.theme == .system {
+            NSApp.appearance = nil
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                guard let self, self.preferences.theme == .system else { return }
+                let match = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+                self.systemIsDark = (match == .darkAqua)
+            }
+        }
+    }
+
+    private func observeSystemAppearanceChanges() {
+        themeChangeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(60))
+                self?.refreshSystemAppearance()
+            }
+        }
     }
 
     // MARK: - Computed Queries
@@ -304,6 +356,10 @@ final class TodoStore {
 
     func setTheme(_ theme: AppTheme) {
         preferences.theme = theme
+        NSApp.appearance = theme.nsAppearance
+        if theme == .system {
+            refreshSystemAppearance()
+        }
         save()
     }
 

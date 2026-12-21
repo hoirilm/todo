@@ -61,7 +61,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func applyPopoverAppearance() {
-        popover.appearance = store.preferences.theme.nsAppearance
+        let resolvedAppearance = NSAppearance(named: store.resolvedColorScheme == .dark ? .darkAqua : .aqua)
+        NSApp.appearance = store.preferences.theme.nsAppearance
+        popover.appearance = resolvedAppearance
+        popover.contentViewController?.view.window?.appearance = resolvedAppearance
     }
 
     private func observeStateUpdates() {
@@ -72,6 +75,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             _ = store.preferences.showNotchPill
             _ = store.preferences.showInDock
             _ = store.preferences.theme
+            _ = store.systemIsDark
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }

@@ -54,6 +54,7 @@ final class NotchController {
 
     func applyVisibilityPreference() {
         guard let panel else { return }
+        panel.appearance = NSAppearance(named: store.resolvedColorScheme == .dark ? .darkAqua : .aqua)
         if store.preferences.isNotchEnabled {
             panel.orderFrontRegardless()
         } else {
