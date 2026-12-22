@@ -181,18 +181,57 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
+    private func makeStatusBarIcon(filled: Bool) -> NSImage {
+        let canvasSize = NSSize(width: 18, height: 18)
+        let image = NSImage(size: canvasSize, flipped: false) { rect in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            cg.setShouldAntialias(true)
+            cg.setAllowsAntialiasing(true)
+
+            // Centered 13.5pt circle inside an 18pt canvas leaves generous margin so
+            // macOS Menu Bar never clips the top or bottom edge.
+            let circleDiameter: CGFloat = 13.5
+            let circleOrigin = (rect.width - circleDiameter) / 2.0
+            let circleRect = CGRect(x: circleOrigin, y: circleOrigin, width: circleDiameter, height: circleDiameter)
+
+            let checkPath = NSBezierPath()
+            checkPath.lineWidth = 1.55
+            checkPath.lineCapStyle = .round
+            checkPath.lineJoinStyle = .round
+            checkPath.move(to: CGPoint(x: rect.midX - 3.1, y: rect.midY - 0.1))
+            checkPath.line(to: CGPoint(x: rect.midX - 0.8, y: rect.midY - 2.4))
+            checkPath.line(to: CGPoint(x: rect.midX + 3.3, y: rect.midY + 2.3))
+
+            if filled {
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: circleRect).fill()
+
+                cg.saveGState()
+                cg.setBlendMode(.clear)
+                NSColor.black.setStroke()
+                checkPath.stroke()
+                cg.restoreGState()
+            } else {
+                let ring = NSBezierPath(ovalIn: circleRect)
+                ring.lineWidth = 1.45
+                NSColor.black.setStroke()
+                ring.stroke()
+                checkPath.stroke()
+            }
+
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     func updateButtonAppearance() {
         guard let button = statusItem.button else { return }
         let count = store.totalIncompleteCount
 
-        let symbolName = count == 0 ? "checkmark.circle" : "checkmark.circle.fill"
-        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .semibold)
-        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "TodoNotch")?
-            .withSymbolConfiguration(config) {
-            image.isTemplate = true
-            button.image = image
-            button.imagePosition = .imageLeading
-        }
+        button.image = makeStatusBarIcon(filled: count > 0)
+        button.imageScaling = .scaleNone
+        button.imagePosition = .imageLeading
 
         if store.preferences.showBadgeCountInMenuBar && count > 0 {
             button.title = " \(count)"
